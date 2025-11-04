@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reminder App</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #74ABE2, #5563DE);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+
+    .container {
+      background: white;
+      padding: 25px 30px;
+      border-radius: 10px;
+      box-shadow: 0 0 15px #3333;
+      width: 340px;
+      text-align: center;
+    }
+
+    h1 {
+      color: #333;
+      margin-bottom: 20px;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    input, button {
+      padding: 10px;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+      font-size: 14px;
+    }
+
+    button {
+      background-color: #5563DE;
+      color: white;
+      border: none;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    button:hover {
+      background-color: #3946b8;
+    }
+
+    ul {
+      list-style: none;
+      padding: 0;
+      margin-top: 20px;
+      text-align: left;
+    }
+
+    li {
+      background: #f5f5f5;
+      margin: 5px 0;
+      padding: 10px;
+      border-radius: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    li.triggered {
+      opacity: 0.6;
+      text-decoration: line-through;
+    }
+
+    .delete-btn {
+      background: crimson;
+      color: white;
+      border: none;
+      border-radius: 3px;
+      padding: 4px 8px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .delete-btn:hover {
+      background: darkred;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🕒 Reminder App</h1>
+
+    <form id="reminderForm">
+      <input type="text" id="task" placeholder="Enter your task..." required>
+      <input type="datetime-local" id="time" required>
+      <button type="submit">Add Reminder</button>
+    </form>
+
+    <ul id="reminderList"></ul>
+  </div>
+
+  <audio id="alertSound" src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg"></audio>
+
+  <script>
+    const form = document.getElementById('reminderForm');
+    const list = document.getElementById('reminderList');
+    const alertSound = document.getElementById('alertSound');
+    let reminders = [];
+
+    // Request Notification permission
+    if ("Notification" in window && Notification.permission !== "granted") {
+      Notification.requestPermission();
+    }
+
+    // Load saved reminders from localStorage
+    window.addEventListener('load', () => {
+      const saved = JSON.parse(localStorage.getItem('reminders')) || [];
+      reminders = saved.map(r => ({ ...r, time: new Date(r.time) }));
+      updateList();
+      // Reschedule reminders after reload
+      reminders.forEach(r => {
+        if (!r.triggered && r.time > new Date()) scheduleReminder(r.task, r.time);
+      });
+      checkReminders();
+    });
+
+    // Save to localStorage
+    function saveReminders() {
+      localStorage.setItem('reminders', JSON.stringify(reminders));
+    }
+
+    // Add new reminder
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      const task = document.getElementById('task').value.trim();
+      const time = new Date(document.getElementById('time').value);
+
+      if (!task) return alert("Please enter a task!");
+      if (time <= new Date()) return alert("Please select a future time!");
+
+      reminders.push({ task, time, triggered: false });
+      saveReminders();
+      updateList();
+      scheduleReminder(task, time);
+      form.reset();
+    });
+
+    // Update reminder list
+    function updateList() {
+      list.innerHTML = "";
+      reminders.forEach((r, i) => {
+        const li = document.createElement('li');
+        li.textContent = `${r.task} — ${r.time.toLocaleString()}`;
+        if (r.triggered) li.classList.add('triggered');
+
+        const del = document.createElement('button');
+        del.textContent = "✖️";
+        del.className = "delete-btn";
+        del.onclick = () => {
+          reminders.splice(i, 1);
+          saveReminders();
+          updateList();
+        };
+
+        li.appendChild(del);
+        list.appendChild(li);
+      });
+    }
+
+    // Trigger reminder alert
+    function triggerReminder(task) {
+      alertSound.pause();
+      alertSound.currentTime = 0;
+      alertSound.play();
+
+      if (Notification.permission === "granted") {
+        new Notification("Reminder Alert!", {
+          body: task,
+          requireInteraction: true, // stays until dismissed
+          icon: "https://cdn-icons-png.flaticon.com/512/1827/1827392.png"
+        });
+      }
+      alert("Reminder: " + task);
+    }
+
+    // Schedule a reminder
+    function scheduleReminder(task, time) {
+      const delay = time.getTime() - Date.now();
+      if (delay > 0) {
+        setTimeout(() => {
+          triggerReminder(task);
+          const found = reminders.find(r => r.task === task && r.time.getTime() === time.getTime());
+          if (found) {
+            found.triggered = true;
+            saveReminders();
+            updateList();
+          }
+        }, delay);
+      }
+    }
+
+    // Check for missed or due reminders every 10 seconds
+    function checkReminders() {
+      setInterval(() => {
+        const now = new Date();
+        reminders.forEach(r => {
+          if (!r.triggered && r.time <= now) {
+            triggerReminder(r.task);
+            r.triggered = true;
+            saveReminders();
+            updateList();
+          }
+        });
+      }, 10000);
+    }
+  </script>
+</body>
+</html>
